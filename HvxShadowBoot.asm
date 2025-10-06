@@ -1,34 +1,40 @@
 # Special purpose registers
-.set		CTRLr,0x88
-.set		CTRLw,0x98
-.set		HRMOR,0x139
-.set		LPCR,0x13e
-.set		PPE_TLB_Index,0x3b3
-.set		PPE_TLB_VPN,0x3b4
-.set		PPE_TLB_RPN,0x3b5
-.set		HID4,0x3f4
+.set	CTRLr,0x88
+.set	CTRLw,0x98
+.set	HSPRG0,0x130
+.set	HSPRG1,0x131
+.set	HRMOR,0x139
+.set	LPCR,0x13e
+.set	TSCR,0x399
+.set	PPE_TLB_Index,0x3b3
+.set	PPE_TLB_VPN,0x3b4
+.set	PPE_TLB_RPN,0x3b5
+.set	HID1,0x3f1
+.set	HID4,0x3f4
 
 # Symbols (17559 retail)
-.set		CopyNandQws,0x484
-.set		HvpSaveThread,0x84e0
-.set		XeCryptHmacSha,0xb458
-.set		XeCryptRc4Ecb,0xb4b0
-.set		XeCryptRc4Key,0xb4b8
+.set	CopyNandQws,0x484
+.set	HvpSaveThread,0x84e0
+.set	XeCryptHmacSha,0xb458
+.set	XeCryptRc4Ecb,0xb4b0
+.set	XeCryptRc4Key,0xb4b8
+
 # Symbols (17489 retail)
-# .set		CopyNandQws,0x484
-# .set		HvpSaveThread,0x84e0
-# .set		XeCryptHmacSha,0xb440
-# .set		XeCryptRc4Ecb,0xb498
-# .set		XeCryptRc4Key,0xb4a0
+# .set	CopyNandQws,0x484
+# .set	HvpSaveThread,0x84e0
+# .set	XeCryptHmacSha,0xb440
+# .set	XeCryptRc4Ecb,0xb498
+# .set	XeCryptRc4Key,0xb4a0
+
 # Both 17559 and 17489 retail
-.set		ProtScratchPage,0x6c01f40000
-.set		ProtPage0,0x62001b0000			# This is from the image page table
-.set		ProtPage1,0x6401f10000
-.set		ProtPage2,0x6601f20000
-.set		ProtPage3,0x6801f50000
-.set		ProtPage4,0x6a01f60000
-.set		ProtPage5,0x6e01f30000
-.set		ProtPage6,0x7601ee0000
+.set	ProtScratchPage,0x6c01f40000
+.set	ProtPage0,0x62001b0000			# This is from the image page table
+.set	ProtPage1,0x6401f10000
+.set	ProtPage2,0x6601f20000
+.set	ProtPage3,0x6801f50000
+.set	ProtPage4,0x6a01f60000
+.set	ProtPage5,0x6e01f30000
+.set	ProtPage6,0x7601ee0000
 
 # Load a 64-bit immediate into a register
 .macro LOADIMM64 reg, val
@@ -40,16 +46,27 @@
 .endm
 
 #
+# Symbol table
+#
+	.global		HvxSymtab
+HvxSymtab:
+	.ascii		"MATE"
+	.long		HvxShadowBoot
+	.long		HvxQuiesceProcessor
+
+#
 # HvxShadowBoot(r8 = ROM pointer, r9 = ROM size, r10 = Media flags)
 #
 HvxShadowBoot:
+	# Copy argument registers
+	mr		%r31,%r8			# %r31 = ROM pointer
+	mr		%r30,%r9			# %r30 = ROM size
+	mr		%r29,%r10			# %r29 = Media flags
+
 	li		%r3,'X'
 	bl		PrintChar
 
-	or		%r31,%r8,%r8
-	or		%r30,%r9,%r9
-	or		%r29,%r10,%r10
-
+	# Save main thread
 	li		%r3,0x2
 	LOADIMM64	%r11,HvpSaveThread
 	mtctr		%r11
@@ -58,22 +75,17 @@ HvxShadowBoot:
 	li		%r3,'E'
 	bl		PrintChar
 
-	or		%r3,%r31,%r31
-	or		%r4,%r30,%r30
-	or		%r5,%r29,%r29
-
-#
-# RunShadowBoot(void *RomPtr, ulonglong RomSize, ushort MediaFlags)
-#
-RunShadowBoot:
-
-	# Copy argument registers
-	or		%r31,%r3,%r3			# %r31 = ROM pointer
-	or		%r30,%r4,%r4			# %r30 = ROM size
-	or		%r29,%r5,%r5			# %r29 = Media flags
-
 	# Get pointer to a page of protected scratch memory we can use
 	LOADIMM64	%r28,ProtScratchPage		# %r28 = Scratch pointer
+
+	# Zero protected scratch memory
+	mr		%r3,%r28
+	li		%r11,0x200
+	mtspr		%CTR,%r11
+ZeroProtectedScratch:
+	dcbf		0,%r3
+	addi		%r3,%r3,0x80
+	bdnz		ZeroProtectedScratch
 
 	# Check ROM magic
 	lhz		%r3,0x0(%r31)			# %r3 = ROM magic
@@ -249,10 +261,94 @@ FlushPhysicalLoop:
 	b		RunFromSecureSRAM
 
 Deadloop:
-
 	li		%r5,0x0
 	mtspr		CTRLw,%r5
 	b		Deadloop
+
+#
+# HvxQuiesceProcessor()
+#
+HvxQuiesceProcessor:
+	# Get thread ID
+	mfspr		%r31,HSPRG1
+	lbz		%r31,0x80(%r31)
+
+	# Save secondary thread
+	li		%r3,0x2
+	LOADIMM64	%r11,HvpSaveThread
+	mtctr		%r11
+	bctrl
+
+	# Clear HSPRG0 and HSPRG1
+	li		%r0,0x0
+	mtspr		HSPRG0,%r0
+	mtspr		HSPRG1,%r0
+
+	# Check if odd/even thread
+	andi.		%r0,%r31,0x1
+	beq		SetupEvenThread
+
+	# Halt odd threads (SMT) here
+	# These share registers with the even ones we set below
+HaltOddThread:
+	li		%r0,0x0
+	mtspr		CTRLw,%r0
+	b		HaltOddThread
+
+SetupEvenThread:
+	# Run without HRMOR
+	bl		CopyHrmorToAddress
+
+	# Update HRMOR
+	li		%r3,0x200
+	rldicr		%r3,%r3,0x20,0x1f
+	isync
+	mtspr		HRMOR,%r3
+
+	# Clear SLB
+	slbia
+	isync
+
+	# Copy the HoldSecondary() function to SRAM
+	bl		LoadAddressOfHoldSecondary	# %r3 = sizeof(HoldSecondary)
+	mflr		%r4				# %r4 = HoldSecondary
+	LOADIMM64	%r8,0x8000020000011000		# %r8 = 0x8000020000011000
+	subf		%r8,%r3,%r8			# %r8 -= sizeof(HoldSecondary)
+	rlwinm		%r3,%r3,0x1d,0x3,0x1f		# %r3 >>= 3
+	rldicr		%r8,%r8,0x0,0x3c		# align %r8 to multiple of 4
+	li		%r6,0x0				# %r6 = 0 (index)
+	rlwinm		%r25,%r8,0x0,0x10,0x1f		# %r25 = entry point
+	mtctr		%r3
+CopyHoldSeconaryLoop:
+	ldx		%r5,%r4,%r6
+	stdx		%r5,%r8,%r6
+	addi		%r6,%r6,0x8
+	bdnz		CopyHoldSeconaryLoop
+
+	# Run the function we copied from SRAM
+	b		RunFromSecureSRAM
+
+#
+# This loads the address of the function below in position independent way
+#
+LoadAddressOfHoldSecondary:
+	li		%r3,0x20
+	blrl
+
+#
+# HoldSecondary()
+# This code gets copied to secure SRAM to hold secondary threads
+#
+HoldSecondary:
+	li		%r3,0x0
+	mtspr		HID1,%r3
+	mfspr		%r3,TSCR
+	oris		%r3,%r3,0x10
+	mtspr		TSCR,%r3
+DeadLoopSram:
+	li		%r0,0x0
+	mtspr		CTRLw,%r0
+	b		DeadLoopSram
 
 #
 # LoadShadowBootSb(void *SbPtr, void *DestPtr, ulonglong InSbSize, void *Keys1BL)
