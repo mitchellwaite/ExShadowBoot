@@ -28,7 +28,7 @@
 
 # Both 17559 and 17489 retail
 .set	ProtScratchPage,0x6c01f40000
-.set	ProtPage0,0x62001b0000			# This is from the image page table
+.set	ProtPage0,0x62001b0000			# PROTDATA
 .set	ProtPage1,0x6401f10000
 .set	ProtPage2,0x6601f20000
 .set	ProtPage3,0x6801f50000
@@ -540,6 +540,8 @@ TlbInvalidateLoop:
 # PrintChar(char ch)
 #
 PrintChar:
+	blr
+
 	lis		%r4, 0x8000
 	ori		%r4, %r4, 0x200
 	sldi		%r4, %r4, 0x20
