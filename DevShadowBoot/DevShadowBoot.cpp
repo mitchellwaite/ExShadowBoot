@@ -3,7 +3,10 @@
 
 #define KRNL_VERSION	17489
 
-#if KRNL_VERSION == 17489
+// RGLoader changes XboxKrnlVersion->Build to be 17559 but the actual kernel is still 17489
+#define SPOOFED_KRNL_VERSION	17559
+
+#if KRNL_VERSION == 17489 || SPOOFED_KRNL_VERSION == 17559
 
 #define DEVKIT_USBD_POWER_DOWN_NOTIFICATION		0x8010e140
 #define TESTKIT_USBD_POWER_DOWN_NOTIFICATION	0x8010cbf0
@@ -120,7 +123,7 @@ void __cdecl main()
 	BYTE OldIrql;
 
 	// Make sure we are on a dev/test kernel
-	if (XboxKrnlVersion->Build != KRNL_VERSION || (XboxHardwareInfo->Flags & XBOX_HW_FLAG_NOT_RETAIL) == 0)
+	if ((XboxKrnlVersion->Build != KRNL_VERSION && XboxKrnlVersion->Build != SPOOFED_KRNL_VERSION) || (XboxHardwareInfo->Flags & XBOX_HW_FLAG_NOT_RETAIL) == 0)
 	{
 		DbgPrint("Must be running on %d devkit or testkit kernel\n", KRNL_VERSION);
 		return;
