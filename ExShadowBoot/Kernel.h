@@ -8,6 +8,17 @@ extern "C" {
 // ULONG DbgPrint(PCSTR Format, ...);
 #define DbgPrint(...)
 
+typedef struct _XBOX_HARDWARE_INFO {
+	DWORD Flags;
+	BYTE NumberOfProcessors;
+	BYTE PCIBridgeRevisionID;
+	BYTE Reserved[6];
+	WORD BldrMagic;
+	WORD BldrFlags;
+} XBOX_HARDWARE_INFO, *PXBOX_HARDWARE_INFO;
+
+extern PXBOX_HARDWARE_INFO XboxHardwareInfo;
+
 ULONG MmGetPhysicalAddress(PVOID VirtualAddress);
 
 PVOID MmAllocatePhysicalMemoryEx(ULONG Region, ULONG Size, ULONG Protect, ULONG MinAddress, ULONG MaxAddress, ULONG Alignment);

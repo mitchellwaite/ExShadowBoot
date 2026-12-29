@@ -14,6 +14,10 @@ static VOID (*UsbdDriverEntry)() = (decltype(UsbdDriverEntry)) 0x800D8D08;
 // Number of hardware threads
 #define NUM_PROCESSORS	6
 
+// Bootloader flags
+#define BLDR_SHADOW_BOOT		0x200
+#define BLDR_PATCH_SLOT_MASK	0x3000	// 0x1000 = slot 1, 0x2000 = slot 2
+
 // Some unused real mode address we can copy a payload to
 #define EXEC_FROM_REAL_QUIESCE	0x8000010600032500
 #define EXEC_FROM_REAL_SHADOW	0x8000010600033500
@@ -90,14 +94,14 @@ static VOID MyShadowBootDpc(KDPC *Dpc, MY_SHADOW_BOOT_PARAM *Param)
 		for (int i = 0; i < 10000000; i++)
 			__asm nop
 
-		// Execute shadowboot on thread 0
+		// Execute shadowboot on thread 0, passing on the patch slot we booted from
 		HvxFreebootExecute(
 			EXEC_FROM_REAL_SHADOW,
 			0x8000000000000000ULL + MmGetPhysicalAddress(pPayload) + offShadowBoot,
 			szPayload,
 			/*r8=*/0x8000000000000000ULL + MmGetPhysicalAddress(pXboxRom),
 			/*r9=*/szXboxRom,
-			/*r10=*/0x200
+			/*r10=*/BLDR_SHADOW_BOOT | (XboxHardwareInfo->BldrFlags & BLDR_PATCH_SLOT_MASK)
 		);
 
 		while (Param->RunningCount < NUM_PROCESSORS)
